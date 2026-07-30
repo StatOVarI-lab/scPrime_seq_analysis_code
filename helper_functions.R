@@ -1,6 +1,10 @@
 library(scran)
 #' Extract pathway colData column names
+#' Turn "-" into "_" for PROGENy pathway names
 get_pathway_colnames <- function(sce) {
+  #progeny_rename <- grep("^PROGENy_", names(colData(sce)), value = TRUE)
+  #names(colData(sce))[match(progeny_rename, names(colData(sce)))] <-
+  #  gsub("-", "_", progeny_rename)
   progeny_cols <- grep("^PROGENy_", names(colData(sce)), value = TRUE)
   hallmark_cols <- grep("HALLMARK_", names(colData(sce)), value = TRUE)
   kegg_cols <- grep("KEGG_", names(colData(sce)), value = TRUE)
@@ -71,3 +75,51 @@ run_pathway_DE_for_id <- function(id, intermediate_results_folder, min_cells = 2
   NULL
 }
 
+
+per_cell_stats <- function(
+  mat,
+  id,
+  species = c("human", "mouse"),
+  id_type = c("symbol", "ensembl"),
+  gene_symbols = NULL,
+  mito_genes = NULL
+) {
+  species <- match.arg(species)
+  id_type <- match.arg(id_type)
+
+  mito_idx <- integer(0)
+  rn <- rownames(mat)
+
+  if (!is.null(mito_genes)) {
+    hits <- which(rn %in% mito_genes)
+    if (!length(hits) && !is.null(gene_symbols)) {
+      hits <- which(gene_symbols %in% mito_genes)
+    }
+    mito_idx <- hits
+  } else {
+    use_symbols <- !is.null(gene_symbols) || id_type == "symbol"
+    pat <- if (species == "human") "^MT-" else "^mt-"
+
+    if (use_symbols) {
+      src <- if (!is.null(gene_symbols)) gene_symbols else rn
+      mito_idx <- which(!is.na(src) & grepl(pat, src, ignore.case = TRUE))
+    }
+  }
+
+  n_UMIs <- Matrix::colSums(mat)
+  n_genes <- Matrix::colSums(mat > 0)
+  mito_percent <- if (length(mito_idx) > 0) {
+    100 * Matrix::colSums(mat[mito_idx, , drop = FALSE]) / n_UMIs
+  } else {
+    rep(NA_real_, ncol(mat))
+  }
+
+  data.frame(
+    cell = colnames(mat),
+    sample = id,
+    n_UMIs = n_UMIs,
+    n_genes = n_genes,
+    mito_percent = mito_percent,
+    stringsAsFactors = FALSE
+  )
+}
