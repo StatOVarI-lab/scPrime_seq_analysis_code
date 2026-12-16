@@ -31,8 +31,6 @@ paste0(folder_puro_peg_assignments,"/peg_matrices.rds")
 file_name_sces <- 
 paste0(intermediate_results_folder,"/sce_list.rds")
 
-figure_folder <- paste0(folder_puro_peg_assignments,"/figures_peg_puro_assignment")
-
 ids <- c("A427PE_Control","A427PE_RMC","PC9PE_Control")
 
 
@@ -64,6 +62,5 @@ run_full_barcode_assignment_pipeline(
   ids = ids,
   param_list_puro,
   param_list_peg,
-  output_dir = folder_puro_peg_assignments,
-  figure_dir = figure_folder
+  output_dir = folder_puro_peg_assignments
 ) 

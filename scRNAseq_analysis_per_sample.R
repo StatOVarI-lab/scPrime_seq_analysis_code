@@ -1,29 +1,34 @@
 # Basic scRNA-seq analysis per sample, including cell cycle and pathway activity scores. 
 
 args <- commandArgs(trailingOnly = TRUE)
-#args <-  c("/lustre/scratch125/casm/staging/team363/ms58", "/lustre/scratch125/casm/staging/team363/ms58/scPrime/intermediate_results_scPrime", "/lustre/scratch125/casm/staging/team363/ms58/scPrime/input_files/scRNAseq_zscores.csv", "A427PE_Control") 
 
 
 setwd(args[1])
 intermediate_results_folder <- args[2]
 meta_data_file <- args[3]
 id <- args[4]
+# Optional 5th argument: folder for figures
+figure_base_folder <- if (length(args) >= 5) args[5] else "~/scPrime/figures"
 
 
 puro_peg_assignment_file <- paste0(intermediate_results_folder, "/puro_peg/merged_puro_peg_assignments_extended_",id,".csv")
 
 suppressPackageStartupMessages(library(tidyverse))
-suppressPackageStartupMessages(library(scPrime))
+suppressPackageStartupMessages(library(scPrimeR))
 suppressPackageStartupMessages(library(scran))
 suppressPackageStartupMessages(library(scater))
 suppressPackageStartupMessages(library(ggthemes))
-suppressPackageStartupMessages(library(progeny))
+# Demo only: CSV file with SIMULATED pathway scores, used instead of PROGENy
+# (see demo/run_demo.sh). Not set for real data.
+simulated_scores_file <- Sys.getenv("SCPRIME_SIMULATED_PATHWAY_SCORES")
+if (!nzchar(simulated_scores_file)) suppressPackageStartupMessages(library(progeny))
+score_prefix <- if (nzchar(simulated_scores_file)) "SimPathway" else "PROGENy_"
 suppressPackageStartupMessages(library(S4Vectors))
 
 folder_puro_peg_assignments <- paste0(intermediate_results_folder, "/puro_peg")
 file_name_sces <- paste0(intermediate_results_folder, "/sce_list.rds")
 file_name_sce_processed <- paste0(intermediate_results_folder, "/sce_", id, ".rds")
-figure_folder <- paste0("~/scPrime/figures/", id)
+figure_folder <- file.path(figure_base_folder, id)
 dir.create(figure_folder, recursive = TRUE, showWarnings = FALSE)
 
 sce_list <- readRDS(file_name_sces)
@@ -104,14 +109,23 @@ p_cc <- ggplot(cc_count, aes(x = lib_class, y = proportion, fill = phase)) +
 ggsave(p_cc, file = file.path(figure_folder, "lib_class_phase_proportion.pdf"),
        width = 6, height = 5, units = "cm")
 
-progeny_scores <- progeny(as.matrix(logcounts(sce)), scale = FALSE)
-colnames(progeny_scores) <- paste0("PROGENy_", colnames(progeny_scores))
+if (nzchar(simulated_scores_file)) {
+  message("*** Using SIMULATED pathway scores (demo), not PROGENy: ", simulated_scores_file, " ***")
+  simulated_scores <- read.csv(simulated_scores_file, check.names = FALSE)
+  score_rows <- match(sce$cell_id, simulated_scores$cell)
+  stopifnot(!anyNA(score_rows))
+  progeny_scores <- as.matrix(simulated_scores[score_rows, setdiff(colnames(simulated_scores), "cell")])
+  rownames(progeny_scores) <- NULL
+} else {
+  progeny_scores <- progeny(as.matrix(logcounts(sce)), scale = FALSE)
+  colnames(progeny_scores) <- paste0("PROGENy_", colnames(progeny_scores))
+}
 
 colData(sce) <- cbind(colData(sce), progeny_scores)
 
 progeny_long <- as_tibble(colData(sce)) %>%
-  select(puro, lib_class, starts_with("PROGENy_")) %>%
-  pivot_longer(cols = starts_with("PROGENy_"),
+  select(puro, lib_class, starts_with(score_prefix)) %>%
+  pivot_longer(cols = starts_with(score_prefix),
                names_to = "pathway", values_to = "score")
 
 progeny_summary <- progeny_long %>%
@@ -126,11 +140,13 @@ p_progeny <- ggplot(progeny_summary, aes(x = norm_score, color = lib_class)) +
   facet_wrap(~ pathway, scales = "free") +
   scale_color_colorblind() +
   theme_classic(base_size = 8) +
-  xlab("Normalised PROGENy score (z-score)") +
+  xlab(if (nzchar(simulated_scores_file)) "Normalised SIMULATED pathway score (z-score)" else
+         "Normalised PROGENy score (z-score)") +
   ylab("Density") +
   theme(legend.position = "bottom", legend.title = element_blank())
 
-ggsave(p_progeny, file = file.path(figure_folder, "progeny.pdf"),
+ggsave(p_progeny, file = file.path(figure_folder, if (nzchar(simulated_scores_file))
+         "simulated_pathway_scores.pdf" else "progeny.pdf"),
        width = 18, height = 15, units = "cm")
 
 saveRDS(sce, file = file_name_sce_processed)

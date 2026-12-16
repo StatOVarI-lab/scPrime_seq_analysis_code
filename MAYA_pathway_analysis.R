@@ -1,8 +1,9 @@
+# Adds MAYA pathway activity scores (Hallmark and KEGG) to the colData of
+# each SCE. NOTE: each input file is overwritten with the updated SCE.
+
 args <- commandArgs(trailingOnly = TRUE)
-# argument list is trailing list of path to all SCEs
-args <-  c("/lustre/scratch125/casm/staging/team363/ms58/scPrime/intermediate_results_scPrime/sce_A427PE_RMC.rds",
-           "/lustre/scratch125/casm/staging/team363/ms58/scPrime/intermediate_results_scPrime/sce_A427PE_Control.rds",
-           "/lustre/scratch125/casm/staging/team363/ms58/scPrime/intermediate_results_scPrime/sce_PC9PE_Control.rds")
+# arguments: paths to all SCEs, e.g. <intermediate_results_folder>/sce_<id>.rds
+if (length(args) == 0) stop("Usage: Rscript MAYA_pathway_analysis.R sce_1.rds [sce_2.rds ...]")
 
 
 sce_input_files <- args

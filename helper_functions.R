@@ -8,7 +8,8 @@ get_pathway_colnames <- function(sce) {
   progeny_cols <- grep("^PROGENy_", names(colData(sce)), value = TRUE)
   hallmark_cols <- grep("HALLMARK_", names(colData(sce)), value = TRUE)
   kegg_cols <- grep("KEGG_", names(colData(sce)), value = TRUE)
-  c(progeny_cols, hallmark_cols, kegg_cols)
+  simulated_cols <- grep("^SimPathway", names(colData(sce)), value = TRUE) # demo only
+  c(progeny_cols, hallmark_cols, kegg_cols, simulated_cols)
 }
 
 #' Filter SCE by peg cell count and classify pegs

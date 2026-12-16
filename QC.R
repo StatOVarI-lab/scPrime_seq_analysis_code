@@ -25,6 +25,8 @@ paste0(intermediate_results_folder,"/sce_list.rds")
 ids <- c("A427PE_Control","A427PE_RMC","PC9PE_Control")
 
 library(scPrimeR)
+library(scran)   # computeSumFactors
+library(scater)  # logNormCounts
 
 mRNA_matrices <- list()
 for (k in 1:3){
