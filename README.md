@@ -170,7 +170,8 @@ bash run_analysis.sh <cellranger_base> <meta> <out_dir>
   - `intermediate/`: assignments, objects and result tables;
   - `figures/`: per-sample figures;
   - `work/`: QC plots and the QC statistics tables from step 9;
-  - `results/`: per-cell QC tables.
+  - `results/`: per-cell QC tables;
+  - `session_info.txt`: R version, operating system and package versions.
 - Install MAYA, and Jupyter with the R kernel (IRkernel), first (see
   *System requirements*). Otherwise steps 4 and 9 are skipped, and the
   results will differ from the paper's.
@@ -286,8 +287,15 @@ mkdir -p <intermediate>/puro_peg
    - the number of pegRNAs per cell (`<id>_nr_peg_table.csv` and
      `nr_peg_per_cell_<id>.pdf`).
 
-Steps 1 and 2 are independent of each other; every later step depends on the
-earlier ones.
+10. **Record the package versions**, with the same R installation as the analysis:
+    ```bash
+    Rscript session_info.R <intermediate>/session_info.txt
+    ```
+    Loads all packages used in the analysis and saves the R version, operating
+    system, package versions and `sessionInfo()` to a text file.
+
+Steps 1 and 2 are independent of each other; every later step up to step 9
+depends on the earlier ones.
 
 ## License
 

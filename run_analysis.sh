@@ -113,5 +113,10 @@ else
   echo "Jupyter with the R kernel (IRkernel) is not available: skipping."
 fi
 
+if [ -z "$SIM_SCORES" ]; then   # real data only
+  echo "--- Step 10: recording the package versions"
+  Rscript session_info.R "$OUT/session_info.txt"
+fi
+
 end=$(date +%s)
 echo "=== Analysis finished in $((end - start)) s. Outputs in $OUT ==="
