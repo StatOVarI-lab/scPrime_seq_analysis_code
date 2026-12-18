@@ -17,8 +17,7 @@ library(scuttle)
 library(stringr)
 
 
-# Per-peg DE tables. scPrimeR >= 22 May 2026 also saves the fitted NEBULA
-# objects (DE_result_nebula_object_*) in this folder; these are skipped.
+
 de_file_names <- list.files(file.path(intermediate_results_folder, "temp_DE", id),
                             pattern = "_gene_uncorrected_temp\\.rds$")
 de_file_names <- de_file_names[!grepl("^DE_result_nebula_object_", de_file_names)]

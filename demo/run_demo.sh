@@ -22,9 +22,15 @@ mkdir -p "$DEMO_DIR"
 echo "=== Demo on SIMULATED data (not real data): $DEMO_DIR ==="
 start=$(date +%s)
 
+# To keep the demo short, up to 6 R processes run at the same time, each on one
+# core (MC_CORES=1 stops NEBULA from starting extra workers; results are the same).
+CORES=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+JOBS="${SCPRIME_JOBS:-$((CORES < 6 ? CORES : 6))}"
+
 Rscript demo/simulate_demo_data.R "$DEMO_DIR"
 # Simulated pathway scores replace PROGENy and MAYA, so neither is needed
 SCPRIME_SIMULATED_PATHWAY_SCORES="$DEMO_DIR/simulated_pathway_scores.csv" \
+  SCPRIME_JOBS="$JOBS" MC_CORES=1 \
   bash run_analysis.sh "$DEMO_DIR/simulated_cellranger" \
   "$DEMO_DIR/simulated_pegRNA_metadata.csv" "$DEMO_DIR"
 Rscript demo/check_demo_results.R "$DEMO_DIR"

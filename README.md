@@ -17,19 +17,14 @@ Source code: <https://github.com/StatOVarI-lab/scPrime_seq_analysis_code>
 
 ## System requirements
 
-- **Operating system:** *[Linux distribution and version of the HPC
-  cluster to be added]*. The scripts are plain R and also run on macOS and
-  Windows, apart from the LSF job array in step 5 (see below for running it
-  without LSF).
+- **Operating system:** The scripts are plain R and have been tested on MacOS 
+  and Linux. 
 - **R** 4.4 (the analysis was run with R 4.4.3).
-- **scPrimeR**, version *[tag/commit to be added]*. Use this exact version:
-  later versions write extra files that earlier versions of these scripts
-  did not expect (see `DE_combine_per_sample.R`).
 - **Additional packages**, which are *not* installed with scPrimeR; see the
   table below.
 - **Hardware:** the analysis was run on an HPC cluster with the LSF scheduler.
   The per-pegRNA differential expression step is an LSF job array (see
-  below).
+  below). The tests on simulated data were run on both MacOS and Linux. 
 
 ### Additional packages needed for this analysis
 
@@ -48,8 +43,6 @@ To reproduce the results in the paper, all of them are needed. The other
 packages the scripts load (such as Seurat, scran, scater, SingleCellExperiment,
 ggrepel, pheatmap and patchwork) are installed together with scPrimeR.
 
-*[Versions used to be added: run `sessionInfo()` on the cluster after
-loading these packages.]*
 
 ## Installation
 
@@ -94,12 +87,12 @@ needed.
 bash demo/run_demo.sh
 ```
 
-This writes everything to `simulated_demo/`:
+This writes the following to `simulated_demo/`:
 
 - **Simulated inputs:** `simulated_cellranger/`, `simulated_pegRNA_metadata.csv`,
   `simulated_pathway_scores.csv`, the true lineage and pegRNA of every cell in
   `simulated_ground_truth/`, and `README_SIMULATED_DATA.txt`.
-- **Outputs:** the same files as for the real data, described under
+- **Outputs:** equivalent files as for the real data, described under
   *Reproducing the results in the paper* below, except that the figure
   `progeny.pdf` is replaced by `simulated_pathway_scores.pdf`.
 
@@ -108,36 +101,38 @@ simulated truth and prints a summary.
 
 **What is simulated** (`demo/simulate_demo_data.R`, seed 2026):
 
-- About 800–900 cells per sample, from 60 lineages, each carrying one of
-  seven pegRNAs: two synonymous controls, one non-targeting, and four
-  targeting pegRNAs.
-- Barcode and pegRNA counts with ambient background and dropout.
+- About 450–500 cells per sample, from 24 lineages, each carrying one of
+  four pegRNAs: two synonymous controls and two targeting pegRNAs.
+- Barcode and pegRNA counts with about 32 UMIs for the true barcode, dropout in
+  20% of cells, ambient background in 5% of the cells a barcode does not
+  belong to, and 15% of cells with the barcodes of a second lineage.
 - mRNA counts with a lineage random effect and a few damaged cells.
 - Pathway scores for ten made-up pathways: random numbers with a lineage
   effect. PROGENy and MAYA are not used in the demo.
 - Two true effects:
-  - `sim_GeneA_mut` changes 80 genes three-fold;
+  - `sim_GeneA_mut` changes 40 genes three-fold;
   - `sim_GeneB_mut` raises the score of `SimPathway1` by 2.
 
-  The other pegRNAs have no effect.
+  The two control pegRNAs have no effect.
 
 **Expected output:**
 
-- About 70% of cells per sample (68–73%) are assigned a puro barcode and a
-  pegRNA, and all of these assignments match the simulated truth.
+- About 35–45% of cells per sample are assigned one puro barcode and one pegRNA,
+  and all of these assignments match the simulated truth.
 - Gene-level differential expression at FDR ≤ 0.1:
-  - `sim_GeneA_mut`: about 65–75 of its 80 changed genes;
-  - the other pegRNAs: none or almost none.
-- Pathway-level testing at FDR ≤ 0.1: only `SimPathway1` for `sim_GeneB_mut`,
-  in `A427PE_Control` and `A427PE_RMC`. In `PC9PE_Control` no pathway is
-  listed: the model fit for this effect is singular (the lineage variance is
-  estimated as zero), and step 7 removes singular fits.
+  - `sim_GeneA_mut`: about 25–35 of its 40 changed genes;
+  - `sim_GeneB_mut`: none.
+- Pathway-level testing at FDR ≤ 0.1: `SimPathway1` for `sim_GeneB_mut` in all
+  three samples, with at most one false positive.
+- Plots of the UMI count distributions of the puro barcodes and pegRNAs, with the
+  fitted thresholds, in `intermediate/puro_peg/` (`barcode_QC_<id>_puro_param<n>` and
+  `barcode_QC_<id>_peg_param<n>`, as `.pdf` and `.png`).
 - Volcano plots in `intermediate/volcano_plots_<id>/`: genes for
-  `sim_GeneA_mut` in all three samples, and pathways for `sim_GeneB_mut` in the
-  two A427 samples.
+  `sim_GeneA_mut` and pathways for `sim_GeneB_mut`.
 
-**Expected run time:** about 9 minutes on a normal desktop computer (519 s
-on an Apple M3 Pro laptop).
+**Expected run time:** about one minute on a normal desktop computer (57 s on an
+Apple M3 Pro laptop). The demo runs up to six R processes at the same time; on a
+computer with fewer cores it takes longer.
 
 **Steps that may be skipped.** The demo always skips the MAYA step (4), because
 it uses simulated pathway scores. The QC notebook (9) runs only if Jupyter has
@@ -168,13 +163,6 @@ the same script the demo uses. From the root of this repository:
 bash run_analysis.sh <cellranger_base> <meta> <out_dir>
 ```
 
-For example, with the data laid out as described under *Input data*:
-
-```bash
-bash run_analysis.sh /data/scPrime/cellranger \
-    /data/scPrime/input_files/scRNAseq_zscores.csv /data/scPrime/analysis
-```
-
 - `<cellranger_base>` must contain `puro_v2/<id>/` and `pegRNAs_v2/<id>/` for
   all three samples. The script checks this before it starts.
 - `<meta>` is the pegRNA metadata file, `scRNAseq_zscores.csv`.
@@ -188,11 +176,12 @@ bash run_analysis.sh /data/scPrime/cellranger \
   results will differ from the paper's.
 
 On the full dataset, step 5 (one NEBULA model per pegRNA and sample) is
-by far the slowest. `run_analysis.sh` runs these models one after the other.
-On an LSF cluster it is much faster to run the steps individually, as
+by far the slowest. `run_analysis.sh` runs these models one after the other, unless
+`SCPRIME_JOBS` is set to the number of R processes to run at the same time.
+On an cluster it is much faster to run the steps individually, as
 below, and submit step 5 as a job array.
 
-### Running the steps individually (e.g. on an LSF cluster)
+### Running the steps individually 
 
 The arguments used below:
 
@@ -297,19 +286,8 @@ mkdir -p <intermediate>/puro_peg
    - the number of pegRNAs per cell (`<id>_nr_peg_table.csv` and
      `nr_peg_per_cell_<id>.pdf`).
 
-Steps 1 and 2 are independent of each other; every later step needs the
+Steps 1 and 2 are independent of each other; every later step depends on the
 earlier ones.
-
-## Outputs and figures
-
-*[Mapping from output files to the figures and tables in the paper to be
-added.]*
-
-## Reproducibility
-
-Barcode calling and QC use fixed random seeds (12345 and 42). To reproduce
-the results exactly, use the scPrimeR version given above.
-*[Add `sessionInfo()` from the original run, or an `renv.lock` file.]*
 
 ## License
 

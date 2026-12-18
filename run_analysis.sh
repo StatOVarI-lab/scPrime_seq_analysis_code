@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Runs the complete scPrime-seq analysis (steps 1-9 of the README) on one
-# machine, one step after the other.
+# Runs the complete scPrime-seq analysis (steps 1-9 of the README) 
 #
 # Usage, from the root of this repository:
 #   bash run_analysis.sh <cellranger_base> <meta> <out_dir>
@@ -19,11 +18,11 @@
 # only if Jupyter with an R kernel ("ir") is available.
 #
 # Demo only: if SCPRIME_SIMULATED_PATHWAY_SCORES is set to a file with simulated
-# pathway scores, these replace the PROGENy and MAYA scores. Do not set it for
-# real data.
+# pathway scores, these replace the PROGENy and MAYA scores. 
 #
-# Step 5 runs every pegRNA one after the other. For the full dataset this is
-# slow; on an LSF cluster submit step 5 as a job array instead (see README).
+# Optional: SCPRIME_JOBS sets how many R processes run at the same time
+# (default 1. 
+
 
 set -euo pipefail
 
@@ -56,8 +55,10 @@ for id in $IDS; do
   done
 done
 
-# Number of pegRNAs in the metadata: an upper bound for the step 5 array index
-N_PEGS=$(Rscript -e 'cat(length(unique(read.csv(commandArgs(TRUE)[1])$id)))' "$META")
+# Number of non-control pegRNAs in the metadata: an upper bound for the step 5
+# array index (synonymous pegRNAs are the controls and are not tested)
+N_PEGS=$(Rscript -e 'm <- read.csv(commandArgs(TRUE)[1])
+  cat(length(unique(m$id[!m$lib_class %in% "synonymous" | grepl("Non", m$id)])))' "$META")
 
 SIM_SCORES="${SCPRIME_SIMULATED_PATHWAY_SCORES:-}"
 if [ -n "$SIM_SCORES" ]; then
@@ -65,18 +66,21 @@ if [ -n "$SIM_SCORES" ]; then
   echo "*** Pathway scores are SIMULATED (demo): PROGENy and MAYA are not used. ***"
 fi
 
+JOBS="${SCPRIME_JOBS:-1}"
 start=$(date +%s)
 
 echo "--- Step 1: puro barcode and pegRNA assignment"
-Rscript puro_peg_assignment.R "$WORK" "$CR" "$INT"
+Rscript puro_peg_assignment.R "$WORK" "$CR" "$INT" &
+STEP1=$!
+[ "$JOBS" -gt 1 ] || wait "$STEP1"   # steps 1 and 2 are independent
 
 echo "--- Step 2: mRNA QC"
 Rscript QC.R "$WORK" "$CR" "$INT"
+wait "$STEP1"
 
 echo "--- Step 3: per-sample analysis"
-for id in $IDS; do
-  Rscript scRNAseq_analysis_per_sample.R "$WORK" "$INT" "$META" "$id" "$OUT/figures"
-done
+printf '%s\n' $IDS | xargs -P "$JOBS" -I{} \
+  Rscript scRNAseq_analysis_per_sample.R "$WORK" "$INT" "$META" {} "$OUT/figures"
 
 echo "--- Step 4: MAYA pathway scores"
 if [ -n "$SIM_SCORES" ]; then
@@ -87,16 +91,18 @@ else
   echo "MAYA is not installed: skipping (pathway tests then use PROGENy scores only)."
 fi
 
-echo "--- Steps 5-8: differential expression, combining results, volcano plots"
+echo "--- Step 5: gene-level differential expression"
+# Without LSF: one run per sample and array index, up to the number of pegRNAs
 for id in $IDS; do
-  # Step 5 without LSF: one run per array index, up to the number of pegRNAs
-  for i in $(seq 1 "$N_PEGS"); do
-    LSB_JOBINDEX=$i Rscript DE_per_peg_all_samples.R "$INT" "$META" "$id"
-  done
-  Rscript DE_pathways_all_samples.R "$INT" "$META" "$id"
-  Rscript DE_combine_per_sample.R "$WORK" "$INT" "$META" "$id"
-  Rscript DE_plot.R "$WORK" "$INT" "$META" "$id"
-done
+  for i in $(seq 1 "$N_PEGS"); do echo "$id $i"; done
+done | xargs -P "$JOBS" -n 2 sh -c \
+  'LSB_JOBINDEX=$4 Rscript DE_per_peg_all_samples.R "$1" "$2" "$3"' _ "$INT" "$META"
+
+echo "--- Steps 6-8: pathway testing, combining results, volcano plots"
+printf '%s\n' $IDS | xargs -P "$JOBS" -n 1 sh -c \
+  'Rscript DE_pathways_all_samples.R "$2" "$3" "$4" &&
+   Rscript DE_combine_per_sample.R "$1" "$2" "$3" "$4" &&
+   Rscript DE_plot.R "$1" "$2" "$3" "$4"' _ "$WORK" "$INT" "$META"
 
 echo "--- Step 9: QC statistics notebook"
 if command -v jupyter >/dev/null 2>&1 && jupyter kernelspec list 2>/dev/null | grep -qw ir; then

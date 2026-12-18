@@ -1,10 +1,7 @@
-# SIMULATED DEMO DATA -- NOT REAL DATA
+# SIMULATED DEMO DATA 
 #
 # Writes a small, fully simulated scPrime-seq dataset in the layout the
-# analysis scripts expect, so that the whole analysis can be run on a laptop.
-# Nothing in it comes from the experiments in the paper: counts, cells,
-# lineages and pegRNA metadata are all generated at random below. The three
-# sample IDs are those of the paper only because the scripts expect them.
+# analysis scripts expect, so that the whole demo analysis run can be run on a laptop.
 #
 # Usage: Rscript demo/simulate_demo_data.R <demo_dir>
 #
@@ -20,39 +17,39 @@ demo_dir <- args[1]
 
 suppressPackageStartupMessages(library(Matrix))
 
-message("*** Simulating demo data. These data are SIMULATED, not real. ***")
+message("*** Simulating demo data. These data are SIMULATED. ***")
 set.seed(2026)
 
 ids <- c("A427PE_Control", "A427PE_RMC", "PC9PE_Control")
 
 # pegRNAs (simulated; all IDs start with "sim_")
 pegs <- data.frame(
-  id        = c("sim_SYN_1", "sim_SYN_2", "sim_Non-Targeting_1",
-                "sim_GeneA_mut", "sim_GeneB_mut", "sim_GeneC_mut", "sim_GeneD_mut"),
-  gene      = c("SimGeneA", "SimGeneB", NA, "SimGeneA", "SimGeneB", "SimGeneC", "SimGeneD"),
-  mutation  = c("syn", "syn", NA, "mut", "mut", "mut", "mut"),
-  lib_class = c("synonymous", "synonymous", "Non-Targeting",
-                "missense", "missense", "missense", "nonsense")
+  id        = c("sim_SYN_1", "sim_SYN_2", "sim_GeneA_mut", "sim_GeneB_mut"),
+  gene      = c("SimGeneA", "SimGeneB", "SimGeneA", "SimGeneB"),
+  mutation  = c("syn", "syn", "mut", "mut"),
+  lib_class = c("synonymous", "synonymous", "missense", "nonsense")
 )
 
 # Genes: names are simulated, except for the cell-cycle genes, because the
 # analysis scores the cell cycle with Seurat's gene lists. All expression is
 # simulated. The prefix "MT-" marks mitochondrial genes for QC.
+# Seurat's cell-cycle scoring needs at least about 1,050 genes in total.
 cc_genes      <- unique(unlist(Seurat::cc.genes.updated.2019))
 mt_genes      <- sprintf("MT-Sim%02d", 1:13)
-genes <- c(mt_genes, cc_genes, sprintf("SimGene%04d", 1:1800))
+genes <- c(mt_genes, cc_genes, sprintf("SimGene%04d", 1:1200))
 gene_ids <- sprintf("ENSGSIM%08d", seq_along(genes))
 
 # Simulated effects, the same in every sample:
-# - sim_GeneA_mut: 40 genes up and 40 down three-fold (gene-level DE)
+# - sim_GeneA_mut: 20 genes up and 20 down three-fold (gene-level DE)
 # - sim_GeneB_mut: score of SimPathway1 raised by 2 (pathway level)
 other_genes <- setdiff(genes, c(mt_genes, cc_genes))
-de_genes    <- sample(other_genes, 80)
-de_up       <- de_genes[1:40]
-de_down     <- de_genes[41:80]
+de_genes    <- sample(other_genes, 40)
+de_up       <- de_genes[1:20]
+de_down     <- de_genes[21:40]
 
 # Simulated pathways: the pathways are made up and the scores are random
-# numbers, not computed by PROGENy or MAYA.
+# numbers, not computed by PROGENy or MAYA, as with the analysis of the real
+# scPerturb-seq data.
 pathways <- paste0("SimPathway", 1:10)
 
 random_barcodes <- function(n) {
@@ -75,27 +72,35 @@ write_10x <- function(counts, feature_ids, feature_names, feature_types, cells, 
   writeLines(cells, con); close(con)
 }
 
-simulate_sample <- function(id, n_lineages = 60, mean_cells = 11) {
-  # Lineages (puro barcodes), each carrying one pegRNA
+simulate_sample <- function(id, n_lineages = 24, mean_cells = 16) {
+  # Lineages (puro-barcodes), each carrying one pegRNA
   lineage_names <- sprintf("sim_puro_%03d", seq_len(n_lineages))
   lineage_peg   <- setNames(sample(rep_len(pegs$id, n_lineages)), lineage_names)
   lineage <- sample(rep(lineage_names, rpois(n_lineages, mean_cells) + 3))
   n_cells <- length(lineage)
   cells   <- random_barcodes(n_cells)
+  # About 15% of cells also carry the barcodes of a second lineage
+  lineage2 <- sample(lineage)
+  lineage2[runif(n_cells) > 0.15 | lineage2 == lineage] <- NA
   truth   <- data.frame(cell = paste0(cells, id), puro = lineage,
-                        peg = unname(lineage_peg[lineage]))
+                        peg = unname(lineage_peg[lineage]),
+                        puro2 = lineage2, peg2 = unname(lineage_peg[lineage2]))
 
-  # Barcode UMI counts: ambient background plus the true barcode (with dropout)
-  # ambient: mean background UMIs per cell and feature
-  barcode_counts <- function(features, true_feature, dropout, log2_mean, ambient) {
-    m <- matrix(rpois(length(features) * n_cells, ambient), length(features), n_cells)
-    detected <- runif(n_cells) > dropout
-    idx <- cbind(match(true_feature, features), seq_len(n_cells))[detected, ]
-    m[idx] <- m[idx] + round(2^rnorm(sum(detected), log2_mean, 0.8))
+  # Barcode UMI counts: ambient background in 5% of cell-barcode pairs, plus
+  # the true barcode(s) with about 2^5 = 32 UMIs and dropout in 20% of cells
+  barcode_counts <- function(features, true_feature, second_feature) {
+    n_entries <- length(features) * n_cells
+    ambient <- (runif(n_entries) < 0.05) * (1 + rnbinom(n_entries, mu = 1, size = 1))
+    m <- matrix(ambient, length(features), n_cells)
+    for (feature in list(true_feature, second_feature)) {
+      detected <- !is.na(feature) & runif(n_cells) > 0.20
+      idx <- cbind(match(feature, features), seq_len(n_cells))[detected, , drop = FALSE]
+      m[idx] <- m[idx] + round(2^rnorm(sum(detected), 5, 0.8))
+    }
     m
   }
-  puro <- barcode_counts(lineage_names, truth$puro, 0.10, 6, ambient = 0.3)
-  peg  <- barcode_counts(pegs$id, truth$peg, 0.15, 5.5, ambient = 0.6)
+  puro <- barcode_counts(lineage_names, truth$puro, truth$puro2)
+  peg  <- barcode_counts(pegs$id, truth$peg, truth$peg2)
 
   # mRNA counts: negative binomial with lineage effect and pegRNA effects
   base_mean <- rgamma(length(genes), shape = 0.6, rate = 0.3)
@@ -147,13 +152,13 @@ meta <- merge(pegs, conditions)
 write.csv(meta, file.path(demo_dir, "simulated_pegRNA_metadata.csv"), row.names = FALSE)
 
 writeLines(c(
-  "SIMULATED DATA - NOT REAL.",
+  "SIMULATED DATA",
   "Generated by demo/simulate_demo_data.R (seed 2026) to demonstrate the analysis scripts.",
   "None of these data come from the experiments in the paper.",
   "Gene, pegRNA and pathway names are made up, except for the cell-cycle genes.",
   "Pathway scores are simulated, not computed by PROGENy or MAYA.",
-  "Simulated effects: sim_GeneA_mut changes 80 genes three-fold;",
+  "Simulated effects: sim_GeneA_mut changes 40 genes three-fold;",
   "sim_GeneB_mut raises the score of SimPathway1 by 2.",
-  "All other pegRNAs have no effect."),
+  "The other two pegRNAs are synonymous controls and have no effect."),
   file.path(demo_dir, "README_SIMULATED_DATA.txt"))
 message("*** Done. Simulated data written to ", demo_dir, " ***")

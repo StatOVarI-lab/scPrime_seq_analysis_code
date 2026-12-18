@@ -1,5 +1,5 @@
 # Adds MAYA pathway activity scores (Hallmark and KEGG) to the colData of
-# each SCE. NOTE: each input file is overwritten with the updated SCE.
+# each SCE. 
 
 args <- commandArgs(trailingOnly = TRUE)
 # arguments: paths to all SCEs, e.g. <intermediate_results_folder>/sce_<id>.rds

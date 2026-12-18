@@ -1,5 +1,4 @@
 # Gene-level differential expression (NEBULA) for one pegRNA.
-# Run as an LSF job array: the array index LSB_JOBINDEX selects the pegRNA.
 
 args <- commandArgs(trailingOnly = TRUE)
 

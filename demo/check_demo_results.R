@@ -13,10 +13,13 @@ for (id in c("A427PE_Control", "A427PE_RMC", "PC9PE_Control")) {
   calls <- read.csv(file.path(d, "intermediate", "puro_peg",
                               paste0("merged_puro_peg_assignments_extended_", id, ".csv")))
   m <- inner_join(calls, truth, by = "cell", suffix = c("", "_true")) %>%
-    filter(!is.na(peg), !is.na(puro))
-  cat(sprintf("\n%s: %d of %d cells assigned a puro barcode and a pegRNA (%.0f%%); %.1f%% of pegRNA and %.1f%% of puro calls correct\n",
+    filter(!is.na(peg), !is.na(puro), !grepl(";", peg), !grepl(";", puro)) %>%
+    # cells with the barcodes of two lineages: either one counts as correct
+    mutate(peg_ok  = peg == peg_true | (!is.na(peg2) & peg == peg2),
+           puro_ok = puro == puro_true | (!is.na(puro2) & puro == puro2))
+  cat(sprintf("\n%s: %d of %d cells assigned one puro barcode and one pegRNA (%.0f%%); %.1f%% of pegRNA and %.1f%% of puro calls correct\n",
               id, nrow(m), nrow(truth), 100 * nrow(m) / nrow(truth),
-              100 * mean(m$peg == m$peg_true), 100 * mean(m$puro == m$puro_true)))
+              100 * mean(m$peg_ok), 100 * mean(m$puro_ok)))
 
   genes <- read.csv(file.path(d, "intermediate", paste0("DE_results_", id, "_genes_improved_colnames.csv")))
   cat("Genes at FDR <= 0.1 per pegRNA:\n")

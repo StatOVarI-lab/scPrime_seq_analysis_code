@@ -72,9 +72,7 @@ write_csv(markers_genes,
             paste0("DE_results_", id, "_genes_improved_colnames.csv")))
 
 
-# ##############################################################################
 # # Volcano plots pathway
-# ##############################################################################
 
 pegs_selected_pathways <- markers_pathway_df %>%
   filter(FDR <= 0.1) %>%

@@ -1,6 +1,5 @@
 library(scran)
 #' Extract pathway colData column names
-#' Turn "-" into "_" for PROGENy pathway names
 get_pathway_colnames <- function(sce) {
   #progeny_rename <- grep("^PROGENy_", names(colData(sce)), value = TRUE)
   #names(colData(sce))[match(progeny_rename, names(colData(sce)))] <-
