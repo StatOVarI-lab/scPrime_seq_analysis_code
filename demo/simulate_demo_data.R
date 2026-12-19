@@ -87,12 +87,16 @@ simulate_sample <- function(id, n_lineages = 24, mean_cells = 16) {
                         puro2 = lineage2, peg2 = unname(lineage_peg[lineage2]))
 
   # Barcode UMI counts: ambient background in 5% of cell-barcode pairs, plus
-  # the true barcode(s) with about 2^5 = 32 UMIs and dropout in 20% of cells
+  # the true barcode(s) with about 2^5 = 32 UMIs and dropout in 20% of cells,
+  # plus a random stray barcode with a similarly high count in 8% of cells
+  # (10% before dropout)
   barcode_counts <- function(features, true_feature, second_feature) {
     n_entries <- length(features) * n_cells
     ambient <- (runif(n_entries) < 0.05) * (1 + rnbinom(n_entries, mu = 1, size = 1))
     m <- matrix(ambient, length(features), n_cells)
-    for (feature in list(true_feature, second_feature)) {
+    stray_feature <- sample(features, n_cells, replace = TRUE)
+    stray_feature[runif(n_cells) > 0.10] <- NA
+    for (feature in list(true_feature, second_feature, stray_feature)) {
       detected <- !is.na(feature) & runif(n_cells) > 0.20
       idx <- cbind(match(feature, features), seq_len(n_cells))[detected, , drop = FALSE]
       m[idx] <- m[idx] + round(2^rnorm(sum(detected), 5, 0.8))

@@ -9,15 +9,15 @@ suppressPackageStartupMessages(library(dplyr))
 
 cat("\n*** Demo results on SIMULATED data, compared with the simulated truth ***\n")
 for (id in c("A427PE_Control", "A427PE_RMC", "PC9PE_Control")) {
-  truth <- read.csv(file.path(d, "simulated_ground_truth", paste0(id, "_truth.csv")))
+  # Cells simulated with the barcodes of two lineages are discarded
+  truth <- read.csv(file.path(d, "simulated_ground_truth", paste0(id, "_truth.csv"))) %>%
+    filter(is.na(puro2))
   calls <- read.csv(file.path(d, "intermediate", "puro_peg",
                               paste0("merged_puro_peg_assignments_extended_", id, ".csv")))
   m <- inner_join(calls, truth, by = "cell", suffix = c("", "_true")) %>%
     filter(!is.na(peg), !is.na(puro), !grepl(";", peg), !grepl(";", puro)) %>%
-    # cells with the barcodes of two lineages: either one counts as correct
-    mutate(peg_ok  = peg == peg_true | (!is.na(peg2) & peg == peg2),
-           puro_ok = puro == puro_true | (!is.na(puro2) & puro == puro2))
-  cat(sprintf("\n%s: %d of %d cells assigned one puro barcode and one pegRNA (%.0f%%); %.1f%% of pegRNA and %.1f%% of puro calls correct\n",
+    mutate(peg_ok = peg == peg_true, puro_ok = puro == puro_true)
+  cat(sprintf("\n%s: %d of %d single-lineage cells assigned one puro barcode and one pegRNA (%.0f%%); %.1f%% of pegRNA and %.1f%% of puro calls correct\n",
               id, nrow(m), nrow(truth), 100 * nrow(m) / nrow(truth),
               100 * mean(m$peg_ok), 100 * mean(m$puro_ok)))
 

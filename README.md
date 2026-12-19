@@ -5,13 +5,7 @@ This repository contains the analysis scripts behind the results in
 pegRNA calling, differential expression with lineage random effects, plots)
 are implemented in the R package
 [scPrimeR](https://github.com/StatOVarI-lab/scPrimeR); the scripts here apply
-them to the three scPrime-seq samples in the paper:
-
-| Sample ID | Cell line | Treatment |
-|---|---|---|
-| `A427PE_Control` | A427 | control |
-| `A427PE_RMC` | A427 | RMC-6236 |
-| `PC9PE_Control` | PC9 | control |
+them to the three scPrime-seq samples in the paper.
 
 Source code: <https://github.com/StatOVarI-lab/scPrime_seq_analysis_code>
 
@@ -28,7 +22,7 @@ Source code: <https://github.com/StatOVarI-lab/scPrime_seq_analysis_code>
 
 ### Additional packages needed for this analysis
 
-Installing scPrimeR does **not** install the following. They are needed only
+Installing scPrimeR does **not** install the following. Th following packages are needed only
 for the analysis in this repository, not for scPrimeR itself.
 
 | Package | Source | Used for | Needed for the demo? |
@@ -105,7 +99,9 @@ simulated truth and prints a summary.
   four pegRNAs: two synonymous controls and two targeting pegRNAs.
 - Barcode and pegRNA counts with about 32 UMIs for the true barcode, dropout in
   20% of cells, ambient background in 5% of the cells a barcode does not
-  belong to, and 15% of cells with the barcodes of a second lineage.
+  belong to, and 15% of cells with the barcodes of a second lineage. In 8% of
+  cells a random stray puro barcode also has a high count, and separately the same
+  for pegRNAs.
 - mRNA counts with a lineage random effect and a few damaged cells.
 - Pathway scores for ten made-up pathways: random numbers with a lineage
   effect. PROGENy and MAYA are not used in the demo.
@@ -117,11 +113,12 @@ simulated truth and prints a summary.
 
 **Expected output:**
 
-- About 35–45% of cells per sample are assigned one puro barcode and one pegRNA,
-  and all of these assignments match the simulated truth.
+- About 30–50% of cells per sample are assigned one puro barcode and one pegRNA.
+  About 96–100% of the puro-barcode and pegRNA calls match the simulated truth.
+  Cells simulated with the barcodes of two lineages are left out of this comparison.
 - Gene-level differential expression at FDR ≤ 0.1:
   - `sim_GeneA_mut`: about 25–35 of its 40 changed genes;
-  - `sim_GeneB_mut`: none.
+  - `sim_GeneB_mut`: none or almost none.
 - Pathway-level testing at FDR ≤ 0.1: `SimPathway1` for `sim_GeneB_mut` in all
   three samples, with at most one false positive.
 - Plots of the UMI count distributions of the puro barcodes and pegRNAs, with the
@@ -130,7 +127,7 @@ simulated truth and prints a summary.
 - Volcano plots in `intermediate/volcano_plots_<id>/`: genes for
   `sim_GeneA_mut` and pathways for `sim_GeneB_mut`.
 
-**Expected run time:** about one minute on a normal desktop computer (57 s on an
+**Expected run time:** about one minute on a normal desktop computer (64 s on an
 Apple M3 Pro laptop). The demo runs up to six R processes at the same time; on a
 computer with fewer cores it takes longer.
 
@@ -300,3 +297,8 @@ depends on the earlier ones.
 ## License
 
 GPL-3. See [LICENSE](LICENSE).
+
+## AI support
+
+Claude Opus 5.5 was used to support with documentation and testing. All AI contributions 
+have been reviewed by the author.
