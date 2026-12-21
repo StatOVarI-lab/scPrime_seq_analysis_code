@@ -17,8 +17,7 @@ Source code: <https://github.com/StatOVarI-lab/scPrime_seq_analysis_code>
 - **Additional packages**, which are *not* installed with scPrimeR; see the
   table below.
 - **Hardware:** the analysis was run on an HPC cluster with the LSF scheduler.
-  The per-pegRNA differential expression step is an LSF job array (see
-  below). The tests on simulated data were run on both MacOS and Linux. 
+  `run_analysis.sh` also supports other schedulers (see below). The tests on simulated data were run on both MacOS and Linux. 
 
 ### Additional packages needed for this analysis
 
@@ -153,7 +152,7 @@ The scripts expect:
 
 ### Running everything with one command
 
-`run_analysis.sh` runs all steps one after the other on one machine. It is
+`run_analysis.sh` runs all steps, on a cluster or on one machine. It is
 the same script the demo uses. From the root of this repository:
 
 ```bash
@@ -168,16 +167,66 @@ bash run_analysis.sh <cellranger_base> <meta> <out_dir>
   - `figures/`: per-sample figures;
   - `work/`: QC plots and the QC statistics tables from step 9;
   - `results/`: per-cell QC tables;
-  - `session_info.txt`: R version, operating system and package versions.
+  - `session_info.txt`: R version, operating system and package versions;
+  - `jobs/`: for each step, the commands (`tasks.txt`), their exit status and, on
+    a cluster, the logs.
 - Install MAYA, and Jupyter with the R kernel (IRkernel), first (see
   *System requirements*). Otherwise steps 4 and 9 are skipped, and the
   results will differ from the paper's.
 
-On the full dataset, step 5 (one NEBULA model per pegRNA and sample) is
-by far the slowest. `run_analysis.sh` runs these models one after the other, unless
-`SCPRIME_JOBS` is set to the number of R processes to run at the same time.
-On an cluster it is much faster to run the steps individually, as
-below, and submit step 5 as a job array.
+**On a cluster**, start the script on a node that can submit jobs, with R
+available (for example after `module load R`). `<out_dir>`, the inputs, this
+repository and the R library must be on a file system that all nodes share. The
+script detects the scheduler (Slurm, LSF, SGE, PBS Pro/OpenPBS or Torque) and
+submits every step as jobs. Step 5, by far the slowest (one NEBULA model per
+pegRNA and sample), runs in parallel as job arrays with one job per model. The
+number of jobs is not fixed: it is the number of pegRNAs with enough cells in
+each sample, which `count_DE_tests.R` counts just before step 5. The
+script waits for the jobs, so run it in `tmux` or `screen`. If it is stopped, it
+cancels its jobs.
+
+Give the partition or queue, account, memory and time limit as your scheduler
+expects them, for example:
+
+```bash
+# Slurm
+export SCPRIME_SUBMIT_ARGS="--partition=<name> --mem=<memory> --time=<time>"
+# LSF
+export SCPRIME_SUBMIT_ARGS='-q <queue> -M <memory> -R "rusage[mem=<memory>]"'
+# SGE
+export SCPRIME_SUBMIT_ARGS="-q <queue> -l h_vmem=<memory>"
+# PBS
+export SCPRIME_SUBMIT_ARGS="-q <queue> -l mem=<memory>,walltime=<time>"
+
+bash run_analysis.sh <cellranger_base> <meta> <out_dir>
+```
+
+To use at most, say, 20 jobs at the same time, also set `export SCPRIME_JOBS=20`.
+All tests still run: the scheduler starts the next one as soon as one finishes.
+The resources in `SCPRIME_SUBMIT_ARGS` are for each job, so the most in use at any
+time is 20 times that.
+
+To check the submission on your cluster first, run the demo there with the same
+settings: `SCPRIME_EXECUTOR=auto bash demo/run_demo.sh`.
+
+**On one machine**, or with any other scheduler inside a single large job, set
+`SCPRIME_EXECUTOR=local` and `SCPRIME_JOBS` to the number of R processes to run at
+the same time.
+
+| Setting | Meaning |
+|---|---|
+| `SCPRIME_EXECUTOR` | `auto` (default), `local`, `slurm`, `lsf`, `sge`, `pbs` or `torque` |
+| `SCPRIME_JOBS` | Most jobs to run at the same time, e.g. 20. Default: 1 on one machine; on a cluster, as many as the scheduler allows |
+| `SCPRIME_SUBMIT_ARGS` | Arguments for `sbatch`, `bsub` or `qsub` |
+| `SCPRIME_SUBMIT_ARGS_DE` | The same for step 5 only (default: `SCPRIME_SUBMIT_ARGS`) |
+| `SCPRIME_MAX_ARRAY_SIZE` | Most jobs your scheduler allows in one array (default 1000). It does not limit the number of tests: if there are more, several arrays are submitted |
+| `SCPRIME_POLL` | Seconds between checks of the jobs (default 20) |
+| `SCPRIME_RESUME` | `1`: after a failed run, skip the tasks that had finished. Use it only with the same inputs, scripts and `<out_dir>` |
+
+The analysis does not depend on these settings: the same R commands run in the
+same order of steps, and each pegRNA is always tested in its own R process. If any
+job fails or is killed, the script stops after that step and lists it, so results
+are never combined from an incomplete set.
 
 ### Running the steps individually 
 
